@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Task Statistics</title>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f4f6fb; color: #1d2433; }
+    header { background: #0f1d3d; color: #fff; padding: 20px 32px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    header h1 { margin: 0; font-size: 1.4rem; }
+    header a { color: #fff; text-decoration: none; padding: 8px 14px; border: 1px solid #3a4d7c; border-radius: 8px; }
+    main { max-width: 960px; margin: 24px auto; padding: 0 20px; }
+    .toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+    button { padding: 10px 18px; border: 0; border-radius: 8px; background: #2f5bea; color: #fff; font: inherit; cursor: pointer; }
+    button:hover { background: #2346c2; }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; }
+    .card { background: #fff; border: 1px solid #e3e7ef; border-radius: 12px; padding: 18px; }
+    .label { color: #667085; font-size: 0.85rem; }
+    .value { font-size: 2rem; font-weight: 700; margin-top: 4px; }
+    .bar { height: 10px; background: #eef1f7; border-radius: 999px; margin-top: 10px; overflow: hidden; }
+    .bar > span { display: block; height: 100%; background: #12805c; width: 0; transition: width .4s; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #e3e7ef; }
+    th { color: #667085; font-weight: 500; font-size: 0.85rem; }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .muted { color: #667085; font-size: 0.85rem; }
+    .error { background: #fdecea; color: #d92d20; padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; }
+    footer { text-align: center; color: #667085; font-size: 0.85rem; padding: 24px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Task Statistics</h1>
+    <a href="index.html">&larr; Back to Task Manager</a>
+  </header>
+
+  <main>
+    <div id="error" class="error" hidden></div>
+
+    <div class="toolbar">
+      <span class="muted" id="updated">Loading…</span>
+      <button id="refresh" type="button">Refresh Statistics</button>
+    </div>
+
+    <section class="grid">
+      <div class="card"><div class="label">Total tasks</div><div class="value" id="total">–</div></div>
+      <div class="card"><div class="label">Completed tasks</div><div class="value" id="completed">–</div></div>
+      <div class="card"><div class="label">Incomplete tasks</div><div class="value" id="incomplete">–</div></div>
+      <div class="card">
+        <div class="label">Completed (%)</div>
+        <div class="value" id="percent">–</div>
+        <div class="bar"><span id="percent-bar"></span></div>
+      </div>
+    </section>
+
+    <section class="card" style="margin-top:14px">
+      <div class="label">Tasks in each category</div>
+      <table>
+        <thead><tr><th>Category</th><th class="num">Tasks</th><th class="num">Completed</th></tr></thead>
+        <tbody id="per-category"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <footer>
+    Statistics page implemented by student ID <strong id="contributor">79865</strong>
+  </footer>
+
+  <script>
+    // Statistics are calculated dynamically from data retrieved through the Supabase REST API.
+    async function loadConfig() {
+      const response = await fetch('config.json', { cache: 'no-store' });
+      if (!response.ok) throw new Error('Cannot load config.json');
+      return response.json();
+    }
+
+    async function supabaseGet(path) {
+      const { supabaseUrl, supabaseAnonKey } = await loadConfig();
+      const response = await fetch(`${supabaseUrl}/rest/v1${path}`, {
+        headers: { apikey: supabaseAnonKey, Authorization: `Bearer ${supabaseAnonKey}` },
+      });
+      if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+      return response.json();
+    }
+
+    function render(tasks, categories) {
+      const total = tasks.length;
+      const completed = tasks.filter((t) => t.completed).length;
+      const incomplete = total - completed;
+      const percent = total === 0 ? 0 : Math.round((completed / total) * 1000) / 10;
+
+      document.getElementById('total').textContent = total;
+      document.getElementById('completed').textContent = completed;
+      document.getElementById('incomplete').textContent = incomplete;
+      document.getElementById('percent').textContent = `${percent}%`;
+      document.getElementById('percent-bar').style.width = `${percent}%`;
+
+      const rows = categories.map((c) => ({
+        name: c.name,
+        count: tasks.filter((t) => t.category_id === c.id).length,
+        done: tasks.filter((t) => t.category_id === c.id && t.completed).length,
+      }));
+      const uncategorised = tasks.filter((t) => t.category_id === null);
+      if (uncategorised.length > 0) {
+        rows.push({ name: 'No category', count: uncategorised.length, done: uncategorised.filter((t) => t.completed).length });
+      }
+
+      const tbody = document.getElementById('per-category');
+      tbody.replaceChildren(...rows.map((r) => {
+        const tr = document.createElement('tr');
+        for (const [value, cls] of [[r.name, ''], [r.count, 'num'], [r.done, 'num']]) {
+          const td = document.createElement('td');
+          td.textContent = value;
+          if (cls) td.className = cls;
+          tr.append(td);
+        }
+        return tr;
+      }));
+    }
+
+    async function refresh() {
+      const button = document.getElementById('refresh');
+      const error = document.getElementById('error');
+      button.disabled = true;
+      error.hidden = true;
+      try {
+        const [tasks, categories] = await Promise.all([
+          supabaseGet('/tasks?select=id,completed,category_id'),
+          supabaseGet('/categories?select=*&order=name.asc'),
+        ]);
+        render(tasks, categories);
+        document.getElementById('updated').textContent = `Last updated: ${new Date().toLocaleString()}`;
+      } catch (e) {
+        error.textContent = `Could not load statistics: ${e.message}`;
+        error.hidden = false;
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    document.getElementById('refresh').addEventListener('click', refresh);
+    refresh();
+  </script>
+</body>
+</html>
