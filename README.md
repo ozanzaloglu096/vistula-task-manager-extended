@@ -173,5 +173,5 @@ python3 -m http.server 8000
 
 ## Team collaboration (Pull Requests)
 
-- Pull Request from my partner (statistics page in my repository): _link will be added after merge_
-- My Pull Request in my partner's repository: _link will be added after merge_
+- Pull Request from my partner Murat (79865), statistics page in my repository: https://github.com/ozanzaloglu096/vistula-task-manager-extended/pull/1
+- My Pull Request in my partner's repository (murat79865/vistula-task-manager-extended): https://github.com/murat79865/vistula-task-manager-extended/pull/1
